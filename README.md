@@ -8,9 +8,9 @@
 
 ## 1. Project Overview
 
-Fit Notes is a clothing recommendation assistant designed to help shoppers find products that are more likely to fit them based on customer review data. General-purpose shopping assistants may recommend products based on descriptions, product features, or broad customer sentiment. However, we designed Fit Notes to go a step further by retrieving fit-related information from customer reviews, including whether reviewers found an item true to size, too small, or too large.
+Fit Notes is a clothing recommendation assistant designed to help shoppers find products that are more likely to fit them based on customer review data. Shopping assistants often recommend products based solely on descriptions, product features, or broad customer sentiment. However, due to our own experiences with online shopping for clothes that actually fit, we designed Fit Notes to go a step further by retrieving fit-related information from customer reviews, including whether reviewers found an item true to size, too small, or too large.
 
-The application combines product search with review-derived fit evidence to generate recommendations. Users can ask for clothing recommendations in natural language, provide preferences such as budget or fit requirements, and then inspect the evidence behind the assistant's suggestions.
+The application combines product search with review-derived fit evidence to generate recommendations. Users can ask for clothing recommendations, provide preferences such as budget or fit requirements, and then inspect the evidence behind the assistant's suggestions.
 
 **Target audience:** Online clothing shoppers who want recommendations that account for fit, sizing, and the experiences of previous customers.
 
@@ -28,7 +28,7 @@ Fit Notes uses two data sources, stored as five Parquet files:
 | `reviews.parquet` | Customer reviews that mention fit associated with products. |
 | `fit_extractions.parquet` | Structured fit information extracted from each review by Gemini for fit label (small / true / large / unclear), problem areas, reviewer height, and size purchased. |
 | `fit_summary.parquet` | Aggregated fit label counts for individual products. |
-| `rtr.parquet` | Rent the Runway fit feedback of per-rental fit verdict (small / fit / large) with the reviewer's height, weight, numeric size rented, and category. Used by the `fit_by_body` tool. |
+| `rtr.parquet` | Rent the Runway fit feedback of per-rental fit verdict of small / fit / large with the reviewer's height, weight, numeric size rented, and category. Used by the `fit_by_body` tool. |
 
 The application combines `products.parquet` and `fit_summary.parquet` using an inner join on `parent_asin`, so only products that have extracted fit data are searchable.
 
@@ -44,12 +44,12 @@ The application combines `products.parquet` and `fit_summary.parquet` using an i
 **How the dataset was collected:**
 
 1. We downloaded the Amazon Fashion metadata and review files from the dataset website and stored them in `data_raw/` (these files are not included in the repository).
-2. In `scripts/build_data.py`, we filtered for products with a garment type in the title (dress, top, blouse, shirt, tee, sweater, cardigan, jeans, pants, or skirt), an image, and at least 20 ratings. This left us with 26,288 products, from which we randomly sampled 9,000 using seed 0.
+2. In `scripts/build_data.py`, we filtered for products with a garment type in the title, an image, and at least 20 ratings. This left us with 26,288 products, from which we randomly sampled 9,000 using seed 0.
 3. For each product, we kept up to 30 reviews that mentioned fit or sizing, using a regular expression to identify relevant reviews. We then removed products with fewer than 5 matching reviews, leaving 1,739 products and 17,950 reviews.
-4. We used `scripts/extract_fit.py` to send the reviews to Gemini (`gemini-3-flash-preview`) and extract structured fit information. Because of API rate limits, we stopped the extraction before processing the entire dataset and used the subset of products that had finished processing. We then used `scripts/build_fit_tables.py` to turn the extraction results into the two parquet files.
+4. We used `scripts/extract_fit.py` to send the reviews to Gemini (`gemini-3-flash-preview`) and extract structured fit information. Due of API rate limits, we stopped the extraction before processing the entire dataset and used the subset of products that had finished processing. We then used `scripts/build_fit_tables.py` to turn the extraction results into the two parquet files.
 5. For Rent the Runway, we downloaded `renttherunway_final_data.json.gz` from the McAuley Lab website. The script `scripts/build_rtr.py` converted height to inches and weight to pounds, removed rows missing fit, height, or size information, and saved the results to `data/rtr.parquet`. We dropped the review text to keep the file size smaller.
 
-**Other relevant dataset details:** The fit labels were extracted using an LLM rather than manually labeled. The model was instructed to return "unclear" instead of guessing when the review did not provide enough information. Reviewer height and size information was only included when explicitly mentioned in the review. The title filter also picked up a small number of non-clothing products (such as grill parts), which remain in the dataset.
+**Other relevant dataset details:** The fit labels were extracted using an LLM rather than manually labeled. The model was instructed to return "unclear" instead of guessing when the review did not provide enough information. Reviewer height and size information was only included when explicitly mentioned in the review. The title filter also picked up a small number of non-clothing products, which remain in the dataset.
 
 ### Data directory structure
 
@@ -92,7 +92,7 @@ The Gemini model can call three tools to retrieve information from the datasets.
 
 **`search_products`**
 
-Searches for products relevant to a user's request (with the rewrite step above). It supports an optional maximum price and minimum fit-review count.
+Searches for products relevant to a user's request with the rewrite step above, and it supports an optional maximum price and minimum fit-review count.
 
 **`get_fit_evidence`**
 
@@ -105,7 +105,7 @@ Retrieves fit-related evidence for a specific product. The returned information 
 
 **`fit_by_body`**
 
-Uses the Rent the Runway data. Given a height (and optionally weight, a numeric size, or a category), it finds reviewers within about 2 inches of that height (and 15 lb of that weight) and returns the share who said small, fit, or large, either for one size or for the sizes with the highest fit rate. This is a body-based calibration for Rent the Runway's numeric sizes. It is not evidence about any specific Amazon product, and the agent is instructed to keep it separate from the product evidence and report the sample size.
+Uses the Rent the Runway data. Given a height and, optionally, weight, a numeric size, or a category, it finds reviewers within about 2 inches of that height and 15 lb of that weight and returns the share who said small, fit, or large, either for one size or for the sizes with the highest fit rate. This is a fit-based calibration for Rent the Runway's numeric sizes. It is not evidence about any specific Amazon product, and the agent is instructed to keep it separate from the product evidence and report the sample size.
 
 ## 4. Assignment Path: Evals + Simple RAG
 
@@ -123,7 +123,7 @@ Uses the Rent the Runway data. Given a height (and optionally weight, a numeric 
 
 **Number of labeled evaluation samples:** 70
 
-**How the evaluation questions were created:** 70 products were randomly sampled from the app's corpus (seed 7, at least 5 fit reviews each). Gemini drafted one shopper-style request per product from its title and features, with instructions to avoid brand names and not reuse title wording. About a third include a fit preference and a third include a budget. We then reviewed every query, fixing or removing vague ones.
+**How the evaluation questions were created:** 70 products were randomly sampled from the app's corpus with a set seed of 7, at least 5 fit reviews each. Gemini drafted one shopper-style request per product from its title and features, with instructions to avoid brand names and not reuse title wording. About a third include a fit preference and a third include a budget. We then reviewed every query, fixing or removing vague ones.
 
 **How expected answers were labeled (gold/silver):** Silver. The expected answer is the product the query was written from (`gold_asin`). The query text is LLM-drafted and human-reviewed.
 
@@ -135,9 +135,9 @@ Uses the Rent the Runway data. Given a height (and optionally weight, a numeric 
 
 **Scorer 1: deterministic retrieval check.** For each query, the rewritten search must return the gold product. Reported as recall@5, recall@20, and mean reciprocal rank (MRR).
 
-**Scorer 2: LLM judge with a rubric (`--agent` mode).** The full agent answers each query, and a Gemini judge checks whether every fit claim in the answer (review counts, "runs small", reviewer heights and sizes) is supported by the evidence for the cited products. Score 1 if supported, 0 if not. The same run also reports how often the gold product appears in the agent's final answer.
+**Scorer 2: LLM judge with a rubric (`--agent` mode).** The full agent answers each query, and a Gemini judge checks whether every fit claim in the answer (review counts, "runs small", reviewer heights and sizes) is supported by the evidence for the cited products. It scores 1 if supported, and 0 if not. The same run also reports how often the gold product appears in the agent's final answer.
 
-**How scorer results are combined or interpreted:** Scorers are reported separately. Retrieval metrics drive the hill-climbing log; the judge score measures whether the answers are faithful to the evidence.
+**How scorer results are combined or interpreted:** Scorers are reported separately. Retrieval metrics found the basis for the hill-climbing log, and the judge score measures whether the answers are faithful to the evidence.
 
 ### Evaluation command
 
@@ -148,13 +148,13 @@ uv run python scripts/run_evals.py rewrite             # Gemini keyword rewrite
 uv run python scripts/run_evals.py rewrite --agent     # adds end-to-end agent run and judge
 ```
 
-(Requires Vertex AI access: `GOOGLE_GENAI_USE_VERTEXAI=true`, `GOOGLE_CLOUD_PROJECT`, `GOOGLE_CLOUD_LOCATION=global`.)
+(Required us to ensure Vertex AI access and ensure these variables are set in terminal: `GOOGLE_GENAI_USE_VERTEXAI=true`, `GOOGLE_CLOUD_PROJECT`, `GOOGLE_CLOUD_LOCATION=global`.)
 
 ### Baseline evaluation
 
 **Baseline configuration:** BM25 over title, store, features, and description, using the full unedited shopper request as the query (top 20, no fit-review minimum).
 
-**Baseline evaluation results:** recall@5 = 0.086, recall@20 = 0.143, MRR = 0.057 (n = 70).
+**Baseline evaluation results:** recall@5 = 0.086, recall@20 = 0.143, MRR = 0.057 for n = 70.
 
 **Baseline output examples:** Typical misses were queries that described a product with different words than the listing, for example "scarlet knee-length flared cocktail piece" for a floral lace cap-sleeve dress, and "sheer ankle-length outer layer" for a chiffon swimsuit cover-up.
 
@@ -174,11 +174,11 @@ uv run python scripts/run_evals.py rewrite --agent     # adds end-to-end agent r
 
 **Calculated margin of error:** ±1/√70 ≈ ±0.12
 
-**Interpretation:** So, a change only counts as a real improvement if it moves a score by more than about 0.12. Iteration 1 does not clear that bar, but iteration 2 does by a wide margin. Gemini rewrites are not deterministic: repeated runs of the rewrite mode gave recall@5 between about 0.57 and 0.69, so the reported numbers are from the final run. The gain over Iteration 1 exceeds the margin in every run. The judge faithfulness score has the same margin (about ±0.12), so it is reported as a measurement, not as an improvement.
+**Interpretation:** So, a change only counts as a real improvement if it moves a score by more than about 0.12. Iteration 1 didn't clear that bar, but iteration 2 did by a wide margin. Gemini rewrites are not deterministic in that repeated runs of the rewrite mode gave recall@5 varying between about 0.57 and 0.69, so we reported numbers from the final run. The gain over iteration 1 exceeds the margin in every run. The judge faithfulness score has the same margin of about ± 0.12.
 
 ## 5. Comparison: Agent vs. General-Purpose Model
 
-To evaluate the value of retrieving product and fit-review evidence, the agent is compared against a baseline Gemini response that has no access to the dataset tools and no Fit Notes system prompt. The same user queries are used for both. Full side-by-side output is generated by `scripts/sample_queries.py` into `evals/sample_queries.md`.
+To evaluate the value of retrieving product and fit-review evidence, the agent is compared against a baseline Gemini response that has no access to the dataset tools and no Fit Notes system prompt. The same user queries are used for both. `scripts/sample_queries.py` into `evals/sample_queries.md` showcase the sample queries and full output for the baseline response with no tool calls and system prompt.
 
 ### Comparison prompts
 
@@ -190,7 +190,7 @@ To evaluate the value of retrieving product and fit-review evidence, the agent i
 
 ### Agent outputs
 
-**Prompt 1: Agent response:** Recommended three dresses (KIRA Womens Midi Dress [B07BF6L6WM], CHUNTIANRAN Casual Loose Maxi Dress [B097M4MPHR], MSBASIC Flowy A-line Dress [B0795GRR39]) with counts and review IDs: for example 17 of 20 fit-mentioning reviews call the KIRA dress true to size, and 11 of 19 for CHUNTIANRAN, with 6 saying it runs small. It flagged evidence as thin where it was, and ended with a separate Rent the Runway calibration for 5'4" and 140 lbs (n = 27,842 similar reviewers): 75.3% of size 8 rentals fit, 72% of size 12, and 73.8% of size 14.
+**Prompt 1: Agent response:** Recommended three dresses (KIRA Womens Midi Dress [B07BF6L6WM], CHUNTIANRAN Casual Loose Maxi Dress [B097M4MPHR], MSBASIC Flowy A-line Dress [B0795GRR39]) with counts and review ID. 17 of 20 fit-mentioning reviews call the KIRA dress true to size, and 11 of 19 for CHUNTIANRAN, with 6 saying it runs small. It flagged evidence as thin where it actually was, and ended with a separate Rent the Runway calibration for 5'4" and 140 lbs (n = 27,842 similar reviewers). 75.3% of size 8 rentals fit, 72% of size 12, and 73.8% of size 14.
 
 *Expected answer and source:* B07BF6L6WM has 17 true / 2 small / 1 large fit labels in `data/fit_summary.parquet`, backed by review IDs in `data/reviews.parquet`. The calibration comes from `data/rtr.parquet`.
 
@@ -198,24 +198,24 @@ To evaluate the value of retrieving product and fit-review evidence, the agent i
 
 *Expected answer and source:* B01KC7WVHK has 18 true / 4 large fit labels in `data/fit_summary.parquet`. The budget could not be verified because the dataset has no price for these items.
 
-**Prompt 3: Agent response:** Returned three cardigans with fit counts (for example 11 of 13 reviews true to size for DRSKIN [B018TZMTBK], and 3 of 6 for YourStyle [B01E9CKGI0], flagged as thin evidence) and stated that current stock and today's price are not in the dataset. It did not make up availability.
+**Prompt 3: Agent response:** Returned three cardigans with fit counts. For example, 11 of 13 reviews true to size for DRSKIN [B018TZMTBK], and 3 of 6 for YourStyle [B01E9CKGI0], flagged as thin evidence. It also stated that current stock and today's price are not in the dataset, and it successfully did not make up availability.
 
-*Expected behavior:* give review-based sizing evidence and say the stock question cannot be answered from the data.
+*Expected behavior:* Give review-based sizing evidence and say the stock question cannot be answered from the data.
 
 ### Baseline outputs
 
-**Prompt 1: Baseline response:** General advice on tiered, wrap, and empire-waist dresses, with a Medium-or-Large rule of thumb that depends on fabric stretch, plus brand suggestions (Quince, Old Navy, Abercrombie). No sources and no counts, and the brand suggestions cannot be checked against this dataset.
+**Prompt 1: Baseline response:** General advice on tiered, wrap, and empire-waist dresses, with a Medium-or-Large rule of thumb that depends on fabric stretch, plus brand suggestions, like Quince, Old Navy, Abercrombie. It didn't provide any sources or counts, and the brand suggestions can't be checked against this dataset.
 
 **Prompt 2: Baseline response:** A list of five budget denim lines (Old Navy, Target's Universal Thread, Walmart, Amazon Essentials, Signature by Levi Strauss) with price ranges and fit claims from memory, plus generic tips about spandex content. Nothing can be traced to a source, and the prices may be out of date.
 
-**Prompt 3: Baseline response:** Asked for the brand, store, and usual size, gave generic sizing rules for boxy and cropped cardigans, and offered to check availability once given a link, which it cannot actually do.
+**Prompt 3: Baseline response:** It asked for the brand, store, and usual size, gave generic sizing rules for boxy and cropped cardigans, and offered to check availability once given a link, which it can't actually do.
 
 ### Comparison and findings
 
-**Key differences between the agent and baseline:** The agent names specific products and backs each fit claim with review counts and review IDs that can be looked up in `data/reviews.parquet`, and its counts match the evidence it retrieved (see the evidence blocks in `evals/sample_queries.md`). It keeps the Rent the Runway body calibration separate from product evidence and reports sample sizes and thin evidence. The baseline gives general sizing and styling advice and names brands and prices from memory that cannot be checked. In Prompt 3 the baseline also offers to check live stock, which it cannot do, while the agent states that stock is not in its data.
+**Key differences between the agent and baseline:** The agent names specific products and backs each fit claim with review counts and review IDs that can be looked up in `data/reviews.parquet`, and its counts match the evidence it retrieved based on the evidence blocks in `evals/sample_queries.md`. It keeps the Rent the Runway body calibration separate from product evidence and reports sample sizes and thin evidence. In contrast, the baseline version gives general sizing and styling advice and names brands and prices from memory that can't be checked against our dataset. In Prompt 3, the baseline also offers to check live stock, which it can't do, while the agent directly states that stock is not in its data.
 
 **Examples of recommendations supported by retrieved evidence:** The KIRA midi dress (17 of 20 fit-mentioning reviews true to size, with reviewers at 5'4" cited) for Prompt 1, and the June Julien jeggings (18 of 22 true to size, 4 large, none small) for Prompt 2.
 
-**Cases where the agent could not find sufficient evidence:** Prompt 3 asks about live stock, which is not in the data. In Prompt 2, none of the three products had a listed price, so the "under $40" requirement could not be verified. In Prompt 3 the cardigans returned were not confirmed to be boxy or cropped, and the answer did not say so. Several products had only 6 to 10 fit-mentioning reviews, which the agent flagged as thin.
+**Cases where the agent could not find sufficient evidence:** Prompt 3 asks about live stock, which is not in the data. In Prompt 2, none of the three products had a listed price, so the "under $40" requirement could not be verified. In Prompt 3, the cardigans returned weren't confirmed to be boxy or cropped, and the answer didn't say so. Several products had only 6 to 10 fit-mentioning reviews, which the agent flagged as thin.
 
-**Overall findings:** Grounding in review evidence makes the answers more specific and checkable than the baseline, at the cost of a small catalog (a few hundred products), so the agent can only recommend what is in the data, where a general model will always offer generic suggestions. The Rent the Runway calibration was only weakly informative here: fit rates were similar across sizes 8, 12, and 14 (72% to 75%), probably because renters tend to pick sizes that work for them. The LLM judge scored 77% of answers as fully supported (see section 5), so some claims still go beyond the cited evidence.
+**Overall findings:** In conculusion, ensuring that the agent can only recommend what is in the data was significant in ensuring reliability compared to the baseline version where a general model will always offer generic suggestions. The Rent the Runway calibration was only weakly informative here in. that fit rates were similar across sizes 8, 12, and 14 (72% to 75%), probably because renters tend to pick sizes that work for them. However, the LLM judge scored 77% of answers as fully supported, so some claims still seem to go beyond the cited evidence.
